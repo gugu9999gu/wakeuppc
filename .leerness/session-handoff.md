@@ -14,13 +14,14 @@ doNotStore:
 <!-- leerness:current-handoff:start -->
 # Session Handoff
 
-Last generated: 2026-12-18T03:30:23.246Z
+Last generated: 2026-12-18T09:17:36.722Z
 
 ## Completed
+- T-0004 (done, updated: 2026-12-18) — progress-tracker.md: T-0004
 - T-0003 (done, updated: 2026-12-18) — progress-tracker.md: T-0003
 - T-0002 (done, updated: 2026-12-18) — progress-tracker.md: T-0002
 - T-0001 (done, updated: 2026-12-18) — progress-tracker.md: T-0001
-- 전체 3건 중 최근 갱신 3건의 참조. 원문·근거는 progress-tracker.md, 전체 조회: leerness task list --all --json. 보관·삭제하지 않음.
+- 전체 4건 중 최근 갱신 4건의 참조. 원문·근거는 progress-tracker.md, 전체 조회: leerness task list --all --json. 보관·삭제하지 않음.
 
 ## In Progress
 - 없음

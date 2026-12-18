@@ -81,7 +81,7 @@ class AgentRealtimeClient(
     suspend fun sendLockWorkstation(): Result<RemoteCommandResponseDto> {
         val device = activeDevice ?: return Result.failure(IllegalStateException("선택된 PC가 없습니다."))
         if (device.authToken.isBlank()) {
-            return Result.failure(IllegalStateException("보안 인증 토큰이 설정되지 않아 원격 잠금을 실행할 수 없습니다."))
+            return Result.failure(IllegalStateException("인증 토큰이 없습니다. PC 창의 QR 코드를 스캔해 연동해 주세요."))
         }
 
         val commandId = UUID.randomUUID().toString().take(8)
@@ -121,7 +121,7 @@ class AgentRealtimeClient(
             return sendLockOverLanHttp(device, cmdReq)
         }
 
-        return Result.failure(IllegalStateException("PC 에이전트에 연결되어 있지 않습니다."))
+        return Result.failure(IllegalStateException("PC에 연결되어 있지 않습니다."))
     }
 
     private suspend fun sendLockOverLanHttp(
@@ -140,14 +140,14 @@ class AgentRealtimeClient(
             val shortClient = httpClient.newBuilder().readTimeout(5, TimeUnit.SECONDS).build()
             shortClient.newCall(req).execute().use { res ->
                 if (res.code == 401) {
-                    throw IllegalStateException("인증 토큰이 일치하지 않습니다 (401).")
+                    throw IllegalStateException("인증 토큰이 맞지 않습니다. PC 창의 QR 코드를 다시 스캔해 주세요.")
                 }
                 if (!res.isSuccessful) {
-                    throw IllegalStateException("원격 잠금 실패 (HTTP ${res.code})")
+                    throw IllegalStateException("PC가 잠금 요청을 처리하지 못했습니다 (오류 ${res.code}).")
                 }
                 val text = res.body?.string().orEmpty()
                 gson.fromJson(text, RemoteCommandResponseDto::class.java)
-                    ?: RemoteCommandResponseDto(cmdReq.commandId, "lock", true, "PC 화면을 잠금 상태로 전환했습니다.", true, "")
+                    ?: RemoteCommandResponseDto(cmdReq.commandId, "lock", true, "PC 화면을 잠갔습니다.", true, "")
             }
         }
     }
@@ -165,7 +165,7 @@ class AgentRealtimeClient(
             } else {
                 _state.value = _state.value.copy(
                     connectionState = LiveConnectionState.ERROR,
-                    statusDetail = "LAN IP 또는 Relay URL을 설정해 주세요."
+                    statusDetail = "LAN IP 또는 Relay 주소를 입력해 주세요."
                 )
                 return
             }
@@ -195,8 +195,8 @@ class AgentRealtimeClient(
         val wsUrl = "ws://${device.lanIp}:${device.agentPort}/ws/activity"
         _state.value = _state.value.copy(
             connectionState = LiveConnectionState.CONNECTING,
-            statusDetail = "LAN 직접 연결 시도 중 (${device.lanIp})...",
-            activeTransportLabel = "LAN 직접"
+            statusDetail = "같은 Wi-Fi로 연결하는 중...",
+            activeTransportLabel = "LAN"
         )
 
         val reqBuilder = Request.Builder().url(wsUrl)
@@ -208,8 +208,8 @@ class AgentRealtimeClient(
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 _state.value = _state.value.copy(
                     connectionState = LiveConnectionState.CONNECTED_LAN,
-                    statusDetail = "LAN 실시간 연결됨",
-                    activeTransportLabel = "LAN 직접"
+                    statusDetail = "같은 Wi-Fi로 연결됨",
+                    activeTransportLabel = "LAN"
                 )
             }
 
@@ -221,7 +221,7 @@ class AgentRealtimeClient(
                 val isAuth = response?.code == 401
                 _state.value = _state.value.copy(
                     connectionState = if (isAuth) LiveConnectionState.AUTH_ERROR else LiveConnectionState.AGENT_OFFLINE,
-                    statusDetail = if (isAuth) "인증 토큰 불일치 (PC 앱에서 토큰 확인)" else "PC 꺼짐 또는 오프라인 (${t.message ?: "연결 불가"})"
+                    statusDetail = if (isAuth) "인증 토큰 확인 필요" else "PC가 응답하지 않습니다"
                 )
                 closedSignal.complete(Unit)
             }
@@ -230,7 +230,7 @@ class AgentRealtimeClient(
                 if (_state.value.connectionState != LiveConnectionState.AUTH_ERROR) {
                     _state.value = _state.value.copy(
                         connectionState = LiveConnectionState.DISCONNECTED,
-                        statusDetail = "연결 종료됨 — 재연결 대기"
+                        statusDetail = "연결이 끊겨 다시 연결하는 중..."
                     )
                 }
                 closedSignal.complete(Unit)
@@ -242,8 +242,8 @@ class AgentRealtimeClient(
         val wsUrl = buildRelayClientWsUrl(device.relayUrl)
         _state.value = _state.value.copy(
             connectionState = LiveConnectionState.CONNECTING,
-            statusDetail = "외부 Relay 서버 연결 시도 중...",
-            activeTransportLabel = "WAN Relay"
+            statusDetail = "Relay로 연결하는 중...",
+            activeTransportLabel = "Relay"
         )
 
         val request = Request.Builder().url(wsUrl).build()
@@ -264,7 +264,7 @@ class AgentRealtimeClient(
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 _state.value = _state.value.copy(
                     connectionState = LiveConnectionState.ERROR,
-                    statusDetail = "Relay 연결 실패 (${t.message ?: "네트워크 확인"})"
+                    statusDetail = "Relay 서버에 연결하지 못했습니다"
                 )
                 closedSignal.complete(Unit)
             }
@@ -282,8 +282,8 @@ class AgentRealtimeClient(
                 val online = env.agentOnline == true
                 _state.value = _state.value.copy(
                     connectionState = if (online) LiveConnectionState.CONNECTED_RELAY else LiveConnectionState.AGENT_OFFLINE,
-                    statusDetail = if (online) "WAN Relay 실시간 연결됨" else "Relay 연결됨 — PC 현재 오프라인",
-                    activeTransportLabel = "WAN Relay"
+                    statusDetail = if (online) "Relay로 연결됨" else "Relay 연결됨 · PC 응답 없음",
+                    activeTransportLabel = "Relay"
                 )
             }
 
@@ -291,7 +291,7 @@ class AgentRealtimeClient(
                 val online = env.agentOnline == true
                 _state.value = _state.value.copy(
                     connectionState = if (online) LiveConnectionState.CONNECTED_RELAY else LiveConnectionState.AGENT_OFFLINE,
-                    statusDetail = if (online) "PC 온라인 감지됨 (WAN Relay)" else "PC가 오프라인으로 전환됨"
+                    statusDetail = if (online) "Relay로 연결됨" else "PC 연결이 끊어졌습니다"
                 )
             }
 
@@ -299,7 +299,7 @@ class AgentRealtimeClient(
                 val snap = env.snapshot ?: return
                 _state.value = _state.value.copy(
                     connectionState = if (viaRelay) LiveConnectionState.CONNECTED_RELAY else LiveConnectionState.CONNECTED_LAN,
-                    statusDetail = if (viaRelay) "WAN Relay 실시간 수신 중" else "LAN 실시간 수신 중",
+                    statusDetail = if (viaRelay) "Relay로 실시간 수신 중" else "같은 Wi-Fi로 실시간 수신 중",
                     snapshot = snap
                 )
             }

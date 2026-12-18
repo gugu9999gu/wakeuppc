@@ -9,6 +9,7 @@ import com.wakeuppc.app.data.PcDeviceRepository
 import com.wakeuppc.app.domain.ConnectionMode
 import com.wakeuppc.app.domain.DiscoveryAnnouncementDto
 import com.wakeuppc.app.domain.PcDevice
+import com.wakeuppc.app.domain.WolPacketFactory
 import com.wakeuppc.app.network.AgentRealtimeClient
 import com.wakeuppc.app.network.LanDiscoveryScanner
 import com.wakeuppc.app.network.LiveMonitorState
@@ -55,14 +56,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _selectedDeviceId.value = null
     }
 
+    /**
+     * Saves a PC. Registering a PC whose MAC is already saved (e.g. re-scanning the QR after the PC issued
+     * a new token) refreshes that entry instead of adding a duplicate.
+     */
     fun saveDevice(device: PcDevice, isEditing: Boolean): Result<PcDevice> {
-        val result = if (isEditing) repository.update(device) else repository.create(device)
-        result.onSuccess { saved ->
-            _bannerMessage.value = if (isEditing) "'${saved.name}' 설정을 수정했습니다." else "'${saved.name}' PC를 등록했습니다."
-            if (_selectedDeviceId.value == saved.id) {
-                realtimeClient.startMonitoring(saved)
-            }
+        val mac = WolPacketFactory.normalizeMac(device.macAddress)
+        val existing = if (isEditing) null else devices.value.firstOrNull { mac != null && it.macAddress == mac }
+        val result = when {
+            isEditing -> repository.update(device)
+            existing != null -> repository.update(
+                device.copy(
+                    id = existing.id,
+                    wanHost = device.wanHost.ifBlank { existing.wanHost },
+                    wanWolPort = if (device.wanHost.isBlank()) existing.wanWolPort else device.wanWolPort,
+                    relayUrl = device.relayUrl.ifBlank { existing.relayUrl }
+                )
+            )
+            else -> repository.create(device)
         }
+        result.fold(
+            onSuccess = { saved ->
+                _bannerMessage.value = when {
+                    isEditing -> "'${saved.name}' 정보를 저장했습니다."
+                    existing != null -> "이미 등록된 '${saved.name}'의 연동 정보를 새로 고쳤습니다."
+                    else -> "'${saved.name}' PC를 등록했습니다."
+                }
+                if (_selectedDeviceId.value == saved.id) {
+                    realtimeClient.startMonitoring(saved)
+                }
+            },
+            onFailure = { _bannerMessage.value = it.message ?: "저장하지 못했습니다. 다시 시도해 주세요." }
+        )
         return result
     }
 
@@ -75,7 +100,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun parsePairingJson(rawJson: String): Result<PcDevice> = PairingCodeParser.parse(rawJson)
+    fun parsePairingCode(rawCode: String): Result<PcDevice> = PairingCodeParser.parse(rawCode)
 
     fun scanLan() {
         if (_isScanning.value) return
@@ -85,9 +110,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _discoveredDevices.value = found
             _isScanning.value = false
             _bannerMessage.value = if (found.isEmpty()) {
-                "같은 Wi-Fi에서 실행 중인 WakeUpPC 에이전트를 찾지 못했습니다."
+                "같은 Wi-Fi에서 WakeUpPC가 실행 중인 PC를 찾지 못했습니다."
             } else {
-                "LAN에서 PC ${found.size}대를 발견했습니다."
+                "같은 Wi-Fi에서 PC ${found.size}대를 찾았습니다."
             }
         }
     }
@@ -107,8 +132,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val res = realtimeClient.sendLockWorkstation()
             _isActionBusy.value = false
             _bannerMessage.value = res.fold(
-                onSuccess = { it.message.ifBlank { "PC 화면을 잠금 상태로 전환했습니다." } },
-                onFailure = { "잠금 실패: ${it.message ?: "알 수 없는 오류"}" }
+                onSuccess = { it.message.ifBlank { "PC 화면을 잠갔습니다." } },
+                onFailure = { "PC를 잠그지 못했습니다. ${it.message ?: "연결 상태를 확인해 주세요."}" }
             )
         }
     }

@@ -72,13 +72,13 @@ class WolSender(
             if (sentTargets.isNotEmpty()) {
                 WolDispatchResult(
                     success = true,
-                    message = "매직 패킷을 전송했습니다 (${sentTargets.size}개 경로). PC 부팅을 기다리는 중...",
+                    message = "PC 켜기 신호를 보냈습니다. 부팅까지 잠시 기다려 주세요.",
                     targets = sentTargets
                 )
             } else {
                 WolDispatchResult(
                     success = false,
-                    message = "WoL 전송 실패: ${errors.firstOrNull() ?: "네트워크 오류"}"
+                    message = "PC 켜기 신호를 보내지 못했습니다. Wi-Fi 연결과 PC 주소를 확인해 주세요."
                 )
             }
         }
@@ -117,14 +117,14 @@ class WolSender(
         return runCatching {
             httpClient.newCall(reqBuilder.build()).execute().use { res ->
                 when (res.code) {
-                    200 -> WolDispatchResult(true, "Relay 브리지를 통해 WoL 매직 패킷을 전송했습니다.", listOf("Relay $baseHttp"))
-                    401 -> WolDispatchResult(false, "Relay 인증 토큰이 일치하지 않습니다.")
-                    403 -> WolDispatchResult(false, "Relay 서버의 LAN WoL 기능이 비활성화되어 있습니다.")
-                    else -> WolDispatchResult(false, "Relay WoL 실패 (HTTP ${res.code})")
+                    200 -> WolDispatchResult(true, "Relay로 PC 켜기 신호를 보냈습니다. 부팅까지 잠시 기다려 주세요.", listOf("Relay $baseHttp"))
+                    401 -> WolDispatchResult(false, "인증 토큰이 맞지 않아 Relay로 켤 수 없습니다.")
+                    403 -> WolDispatchResult(false, "Relay 서버에서 PC 켜기 기능이 꺼져 있습니다.")
+                    else -> WolDispatchResult(false, "Relay로 PC를 켜지 못했습니다 (오류 ${res.code}).")
                 }
             }
         }.getOrElse {
-            WolDispatchResult(false, "Relay 서버 연결 실패: ${it.message}")
+            WolDispatchResult(false, "Relay 서버에 연결하지 못했습니다. Relay 주소와 인터넷 연결을 확인해 주세요.")
         }
     }
 

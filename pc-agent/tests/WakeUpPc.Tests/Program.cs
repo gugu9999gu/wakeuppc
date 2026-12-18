@@ -1,8 +1,16 @@
 using WakeUpPc.Tests;
 
+var renderIndex = Array.IndexOf(args, "--render-dashboard");
+if (renderIndex >= 0 && renderIndex + 1 < args.Length)
+{
+    DashboardPreview.Render(args[renderIndex + 1]);
+    return 0;
+}
+
 var tests = new (string Name, Func<Task> Run)[]
 {
     ("WolPacketBuilder & TokenAuthenticator", () => { WolPacketBuilderTests.RunAll(); return Task.CompletedTask; }),
+    ("QR Code Encoder & Pairing URI (fixtures decoded by ZXing in the Android tests)", () => { QrPairingTests.RunAll(args.Contains("--write-qr-fixtures")); return Task.CompletedTask; }),
     ("ActivityStateTracker, Lock, Hardware & SettingsStore", () => { ActivityStateTrackerTests.RunAll(); return Task.CompletedTask; }),
     ("RelayHub Security & AgentWebHost Live HTTP/WebSocket Integration", RelayAndWebHostIntegrationTests.RunAllAsync)
 };

@@ -8,7 +8,7 @@
    - **Win32 Raw Input (`WM_INPUT`)** 기반 비차단 입력 감지: 마우스 이동·클릭·휠과 키보드 입력 발생 여부/초당 빈도만 실시간 감지하며, 키 문자·가상 키코드는 절대 읽거나 저장하지 않습니다.
    - **초경량 하드웨어 모니터링**: WMI/PerformanceCounter를 쓰지 않고 Win32 `GetSystemTimes` + `GlobalMemoryStatusEx`만 사용하며, 모바일 앱이나 상태 창이 열려 있을 때만 2.5초 간격으로 샘플링합니다. 트레이 메뉴에서 즉시 끌 수 있습니다(OFF 시 리소스 0%).
    - **원격 즉시 잠금 (`LockWorkStation`)**: 상수 시간 토큰 검증(`Authorization: Bearer <token>`)을 통과한 요청만 실행합니다.
-   - **LAN 자동 탐색 응답 (UDP 48721)** 및 **Android 페어링 코드(JSON) 원클릭 복사**.
+   - **LAN 자동 탐색 응답 (UDP 48721)** 및 **QR 코드 연동**(외부 패키지 없이 자체 생성) · 페어링 코드(`wakeuppc://pair?...`) 원클릭 복사.
    - **외부망 지원**: 선택적 `RelayUrl` 입력 시 아웃바운드 WebSocket으로 외부 중계 서버에 자동 연결합니다.
 
 2. **선택적 외부망 Relay 서버 (`pc-agent/src/WakeUpPc.Relay`, .NET 9)**
@@ -17,7 +17,7 @@
 
 3. **Android 네이티브 앱 (`android-app/`, Kotlin + Jetpack Compose + Material 3)**
    - **PC 기기 관리(CRUD)**: 여러 대의 PC 등록·목록/상세 조회·수정·삭제, 입력값 검증, 로컬 영속 저장.
-   - **간편 등록**: PC 앱의 페어링 코드(JSON) 붙여넣기 또는 같은 Wi-Fi LAN 자동 탐색.
+   - **간편 등록**: PC 창의 QR 코드를 앱 카메라로 스캔(몇 초), 페어링 코드 붙여넣기(QR 링크·기존 JSON 모두 지원) 또는 같은 Wi-Fi LAN 자동 탐색.
    - **원격 PC 켜기(WoL)**: 표준 102바이트 매직 패킷을 LAN 브로드캐스트, WAN DDNS/공인IP(공유기 포트포워딩), 또는 선택적 Relay 브리지로 전송.
    - **실시간 활동·하드웨어 대시보드 & PC 즉시 잠금**: 확인 다이얼로그 후 인증된 잠금 명령 전송.
 

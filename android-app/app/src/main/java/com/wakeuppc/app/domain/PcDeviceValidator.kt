@@ -20,19 +20,19 @@ object PcDeviceValidator {
         val hasLan = device.lanIp.trim().isNotEmpty()
         val hasRelay = device.relayUrl.trim().isNotEmpty()
         if (!hasLan && !hasRelay) {
-            errors["lanIp"] = "LAN IP 또는 외부 Relay URL 중 최소 하나는 입력해야 합니다."
+            errors["lanIp"] = "LAN IP 또는 Relay 주소 중 하나는 입력해 주세요."
         }
 
         if (device.agentPort !in 1..65535) {
-            errors["agentPort"] = "에이전트 포트는 1~65535 범위여야 합니다."
+            errors["agentPort"] = "PC 앱 포트는 1~65535 사이여야 합니다."
         }
 
         if (device.wolPort !in 1..65535) {
-            errors["wolPort"] = "WoL 포트는 1~65535 범위여야 합니다."
+            errors["wolPort"] = "WoL 포트는 1~65535 사이여야 합니다."
         }
 
         if (device.wanHost.isNotBlank() && device.wanWolPort !in 1..65535) {
-            errors["wanWolPort"] = "외부 WoL 포트는 1~65535 범위여야 합니다."
+            errors["wanWolPort"] = "외부 포트는 1~65535 사이여야 합니다."
         }
 
         if (hasRelay) {
@@ -42,7 +42,7 @@ object PcDeviceValidator {
                 lower.startsWith("http://") ||
                 lower.startsWith("https://")
             if (!validScheme) {
-                errors["relayUrl"] = "Relay URL은 wss://, ws://, https:// 또는 http://로 시작해야 합니다."
+                errors["relayUrl"] = "Relay 주소는 wss://, ws://, https://, http:// 중 하나로 시작해야 합니다."
             }
         }
 

@@ -1,5 +1,4 @@
 using System.Drawing;
-using System.Text.Json;
 using System.Windows.Forms;
 using WakeUpPc.Agent.Config;
 using WakeUpPc.Agent.Monitoring;
@@ -8,6 +7,10 @@ using WakeUpPc.Protocol;
 
 namespace WakeUpPc.Agent.Tray;
 
+/// <summary>
+/// Dark dashboard: live status, input signals and hardware on the left; QR pairing and settings on the right.
+/// Layout coordinates are 96-DPI units; AutoScaleMode.Dpi scales them, and the custom controls scale their own drawing.
+/// </summary>
 public sealed class StatusForm : Form
 {
     private readonly Func<AgentSettings> _getSettings;
@@ -16,19 +19,42 @@ public sealed class StatusForm : Form
     private readonly ActivityStateTracker _tracker;
     private readonly RelayBridgeClient _relayClient;
 
-    private readonly Label _summaryLabel = new();
-    private readonly Label _inputDetailLabel = new();
-    private readonly Label _hardwareLabel = new();
-    private readonly Label _clientsLabel = new();
-    private readonly Label _networkLabel = new();
-    private readonly Label _relayStateLabel = new();
-    private readonly TextBox _tokenBox = new();
-    private readonly TextBox _relayUrlBox = new();
-    private readonly CheckBox _hardwareToggle = new();
-    private readonly CheckBox _startupToggle = new();
+    // Hero
+    private readonly StatusDot _statusDot = new();
+    private readonly Label _statusLabel = new();
+    private readonly Label _statusDetailLabel = new();
+    private readonly Pill _clientsPill = new() { AnchorRightEdge = true };
 
-    private bool _tokenVisible;
+    // Input signals
+    private readonly SignalTile _moveTile = new() { Caption = "마우스 이동", Accent = Ui.Sky };
+    private readonly SignalTile _clickTile = new() { Caption = "마우스 클릭", Accent = Ui.Emerald };
+    private readonly SignalTile _wheelTile = new() { Caption = "마우스 휠", Accent = Ui.Amber };
+    private readonly SignalTile _keyboardTile = new() { Caption = "키보드 입력", Accent = Ui.Violet };
+
+    // Hardware
+    private readonly ToggleSwitch _hardwareToggle = new() { Text = "CPU · 메모리 사용량 측정" };
+    private readonly Label _cpuValueLabel = new();
+    private readonly Label _ramValueLabel = new();
+    private readonly MeterBar _cpuBar = new() { Accent = Ui.Sky };
+    private readonly MeterBar _ramBar = new() { Accent = Ui.Emerald };
+
+    // Pairing
+    private readonly QrView _qrView = new();
+    private readonly RoundButton _qrToggleButton = new() { Text = "QR 숨기기" };
+
+    // Network & security
+    private readonly Label _networkLabel = new();
+    private readonly TextBox _tokenBox = new();
+    private readonly RoundButton _tokenToggleButton = new() { Text = "보기" };
+    private readonly TextBox _relayUrlBox = new();
+    private readonly Pill _relayPill = new();
+    private readonly ToggleSwitch _startupToggle = new() { Text = "Windows 시작 시 자동 실행" };
+
+    private readonly Pill _toast = new() { Visible = false, Accent = Ui.Emerald, BackColor = Ui.Card };
+    private readonly System.Windows.Forms.Timer _toastTimer = new() { Interval = 2200 };
+
     private bool _isRegisteredObserver;
+    private bool _loadingSettings;
 
     public StatusForm(
         Func<AgentSettings> getSettings,
@@ -43,180 +69,251 @@ public sealed class StatusForm : Form
         _tracker = tracker;
         _relayClient = relayClient;
 
-        Text = "WakeUpPC Agent — 상태 및 페어링";
-        ClientSize = new Size(560, 560);
-        MinimumSize = new Size(540, 540);
-        FormBorderStyle = FormBorderStyle.FixedDialog;
+        AutoScaleDimensions = new SizeF(96f, 96f);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        Text = "WakeUpPC";
+        ClientSize = new Size(860, 644);
+        FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
-        BackColor = Color.FromArgb(18, 22, 31);
-        ForeColor = Color.FromArgb(236, 240, 248);
-        Font = new Font("Segoe UI", 9.5f);
+        BackColor = Ui.Canvas;
+        ForeColor = Ui.Text;
+        Font = Ui.Font(9.5f);
 
         BuildLayout();
         LoadCurrentSettings();
 
         _broadcaster.SnapshotPublished += OnSnapshotPublished;
         _relayClient.ConnectionStateChanged += OnRelayStateChanged;
+        _toastTimer.Tick += (_, _) =>
+        {
+            _toastTimer.Stop();
+            _toast.Visible = false;
+        };
 
         VisibleChanged += (_, _) => SyncObserverRegistration();
         FormClosing += OnFormClosing;
     }
 
+    /// <summary>The link encoded in the pairing QR and copied as the pairing code.</summary>
+    internal static string BuildPairingUri(AgentSettings settings)
+    {
+        var net = NetworkInterfaceInspector.DetectPrimaryNetwork();
+        return PairingUriCodec.Build(new PairingInfo(
+            DeviceId: settings.DeviceId,
+            HostName: settings.EffectiveHostName,
+            MacAddress: net.MacAddress,
+            LanIp: net.LanIp,
+            BroadcastIp: net.BroadcastIp,
+            AgentPort: settings.Port,
+            AuthToken: settings.AuthToken,
+            RelayUrl: settings.RelayUrl));
+    }
+
+    // ---- Layout ----
+
     private void BuildLayout()
     {
-        var root = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            Padding = new Padding(16),
-            ColumnCount = 1,
-            RowCount = 5,
-            AutoSize = false
-        };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 130));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 118));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 118));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 112));
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        SuspendLayout();
+        Controls.Add(_toast); // added first so it stays on top of the cards
+        _toast.SetBounds(0, 600, 10, 28);
 
-        root.Controls.Add(BuildLiveStatusGroup(), 0, 0);
-        root.Controls.Add(BuildNetworkGroup(), 0, 1);
-        root.Controls.Add(BuildSecurityGroup(), 0, 2);
-        root.Controls.Add(BuildOptionsGroup(), 0, 3);
-        root.Controls.Add(BuildFooterNote(), 0, 4);
-
-        Controls.Add(root);
+        Controls.Add(BuildHeroCard(new Rectangle(16, 16, 448, 128)));
+        Controls.Add(BuildInputCard(new Rectangle(16, 156, 448, 238)));
+        Controls.Add(BuildHardwareCard(new Rectangle(16, 406, 448, 222)));
+        Controls.Add(BuildPairingCard(new Rectangle(476, 16, 368, 350)));
+        Controls.Add(BuildSettingsCard(new Rectangle(476, 378, 368, 250)));
+        ResumeLayout(false);
     }
 
-    private GroupBox BuildLiveStatusGroup()
+    private Card BuildHeroCard(Rectangle bounds)
     {
-        var box = CreateCard("실시간 활동 감지 (키 원문 미수집)");
-        _summaryLabel.SetBounds(14, 24, 500, 26);
-        _summaryLabel.Font = new Font("Segoe UI", 11.5f, FontStyle.Bold);
-        _summaryLabel.ForeColor = Color.FromArgb(52, 211, 153);
+        var card = new Card { Bounds = bounds, Title = "현재 상태" };
 
-        _inputDetailLabel.SetBounds(14, 52, 500, 22);
-        _hardwareLabel.SetBounds(14, 76, 500, 20);
-        _hardwareLabel.ForeColor = Color.FromArgb(148, 163, 184);
+        _statusDot.SetBounds(17, 44, 16, 16);
+        _statusLabel.SetBounds(40, 34, 392, 34);
+        _statusLabel.Font = Ui.Font(15f, FontStyle.Bold);
+        _statusLabel.UseMnemonic = false;
 
-        _clientsLabel.SetBounds(14, 98, 500, 20);
-        _clientsLabel.ForeColor = Color.FromArgb(148, 163, 184);
+        _statusDetailLabel.SetBounds(16, 74, 416, 20);
+        _statusDetailLabel.ForeColor = Ui.Text;
 
-        box.Controls.AddRange([_summaryLabel, _inputDetailLabel, _hardwareLabel, _clientsLabel]);
-        return box;
+        var hint = MutedLabel("창을 닫아도 알림 영역(트레이)에서 계속 실행됩니다.", 16, 97, 416, 18);
+
+        _clientsPill.SetBounds(332, 10, 100, 22);
+
+        card.Controls.AddRange([_clientsPill, _statusDot, _statusLabel, _statusDetailLabel, hint]);
+        return card;
     }
 
-    private GroupBox BuildNetworkGroup()
+    private Card BuildInputCard(Rectangle bounds)
     {
-        var box = CreateCard("네트워크 & Wake-on-LAN 페어링 정보");
-        _networkLabel.SetBounds(14, 24, 500, 44);
+        var card = new Card { Bounds = bounds, Title = "실시간 입력 감지" };
 
-        var copyPairingBtn = CreateButton("Android 페어링 코드 복사 (JSON)", 14, 72, 250, Color.FromArgb(37, 99, 235));
-        copyPairingBtn.Click += (_, _) => CopyPairingPayload();
+        var privacy = new Pill { AnchorRightEdge = true, Accent = Ui.Emerald };
+        privacy.SetBounds(332, 10, 100, 22);
+        privacy.Text = "입력 내용은 저장하지 않습니다";
 
-        var refreshNetBtn = CreateButton("네트워크 새로고침", 274, 72, 140, Color.FromArgb(51, 65, 85));
-        refreshNetBtn.Click += (_, _) => RefreshNetworkInfo();
+        _moveTile.SetBounds(16, 46, 204, 84);
+        _clickTile.SetBounds(228, 46, 204, 84);
+        _wheelTile.SetBounds(16, 138, 204, 84);
+        _keyboardTile.SetBounds(228, 138, 204, 84);
 
-        box.Controls.AddRange([_networkLabel, copyPairingBtn, refreshNetBtn]);
-        return box;
+        card.Controls.AddRange([privacy, _moveTile, _clickTile, _wheelTile, _keyboardTile]);
+        return card;
     }
 
-    private GroupBox BuildSecurityGroup()
+    private Card BuildHardwareCard(Rectangle bounds)
     {
-        var box = CreateCard("보안 페어링 토큰 (원격 잠금·실시간 조회 인증)");
-        _tokenBox.SetBounds(14, 28, 300, 26);
-        _tokenBox.ReadOnly = true;
-        _tokenBox.UseSystemPasswordChar = true;
-        _tokenBox.BackColor = Color.FromArgb(30, 36, 48);
-        _tokenBox.ForeColor = Color.White;
-        _tokenBox.BorderStyle = BorderStyle.FixedSingle;
+        var card = new Card { Bounds = bounds, Title = "PC 사용량" };
 
-        var toggleBtn = CreateButton("보기", 322, 26, 62, Color.FromArgb(51, 65, 85));
-        toggleBtn.Click += (_, _) =>
-        {
-            _tokenVisible = !_tokenVisible;
-            _tokenBox.UseSystemPasswordChar = !_tokenVisible;
-            toggleBtn.Text = _tokenVisible ? "숨김" : "보기";
-        };
-
-        var copyTokenBtn = CreateButton("복사", 390, 26, 58, Color.FromArgb(51, 65, 85));
-        copyTokenBtn.Click += (_, _) =>
-        {
-            Clipboard.SetText(_getSettings().AuthToken);
-            MessageBox.Show(this, "인증 토큰을 클립보드에 복사했습니다.", "WakeUpPC", MessageBoxButtons.OK, MessageBoxIcon.Information);
-        };
-
-        var regenBtn = CreateButton("재발급", 454, 26, 62, Color.FromArgb(180, 83, 9));
-        regenBtn.Click += (_, _) => RegenerateToken();
-
-        var relayLabel = new Label { Text = "외부망 Relay URL (선택):", Location = new Point(14, 66), Size = new Size(165, 22) };
-        _relayUrlBox.SetBounds(180, 62, 250, 26);
-        _relayUrlBox.PlaceholderText = "예: wss://relay.example.com";
-        _relayUrlBox.BackColor = Color.FromArgb(30, 36, 48);
-        _relayUrlBox.ForeColor = Color.White;
-        _relayUrlBox.BorderStyle = BorderStyle.FixedSingle;
-
-        var saveRelayBtn = CreateButton("저장", 438, 60, 78, Color.FromArgb(16, 185, 129));
-        saveRelayBtn.Click += (_, _) => SaveRelayUrl();
-
-        _relayStateLabel.SetBounds(14, 90, 500, 20);
-        _relayStateLabel.ForeColor = Color.FromArgb(148, 163, 184);
-
-        box.Controls.AddRange([_tokenBox, toggleBtn, copyTokenBtn, regenBtn, relayLabel, _relayUrlBox, saveRelayBtn, _relayStateLabel]);
-        return box;
-    }
-
-    private GroupBox BuildOptionsGroup()
-    {
-        var box = CreateCard("리소스 최적화 및 시작 옵션");
-        _hardwareToggle.Text = "초경량 하드웨어 사용률(CPU/RAM) 측정 사용 (구독자 연결 시 2.5초 간격)";
-        _hardwareToggle.SetBounds(14, 28, 500, 24);
+        _hardwareToggle.SetBounds(16, 40, 300, 26);
         _hardwareToggle.CheckedChanged += (_, _) => ApplyHardwareToggle();
 
-        _startupToggle.Text = "Windows 로그인 시 트레이로 자동 실행";
-        _startupToggle.SetBounds(14, 58, 500, 24);
-        _startupToggle.CheckedChanged += (_, _) => ApplyStartupToggle();
+        var cpuCaption = MutedLabel("CPU", 16, 78, 120, 18);
+        _cpuValueLabel.SetBounds(136, 78, 296, 18);
+        _cpuValueLabel.TextAlign = ContentAlignment.MiddleRight;
+        _cpuValueLabel.ForeColor = Ui.Sky;
+        _cpuBar.SetBounds(16, 101, 416, 10);
 
-        box.Controls.AddRange([_hardwareToggle, _startupToggle]);
-        return box;
+        var ramCaption = MutedLabel("메모리", 16, 124, 120, 18);
+        _ramValueLabel.SetBounds(136, 124, 296, 18);
+        _ramValueLabel.TextAlign = ContentAlignment.MiddleRight;
+        _ramValueLabel.ForeColor = Ui.Emerald;
+        _ramBar.SetBounds(16, 147, 416, 10);
+
+        var note = MutedLabel(
+            "휴대폰이 연결돼 있을 때만 가볍게 측정합니다. 끄면 사용량 측정에 PC 자원을 전혀 쓰지 않습니다.",
+            16, 170, 416, 38);
+
+        card.Controls.AddRange([_hardwareToggle, cpuCaption, _cpuValueLabel, _cpuBar, ramCaption, _ramValueLabel, _ramBar, note]);
+        return card;
     }
 
-    private Label BuildFooterNote() => new()
+    private Card BuildPairingCard(Rectangle bounds)
     {
-        Dock = DockStyle.Fill,
-        ForeColor = Color.FromArgb(148, 163, 184),
-        Font = new Font("Segoe UI", 8.5f),
-        Text = "※ 꺼진 PC 원격 켜기(WoL)를 위해 BIOS 'Wake on PCI-E/LAN' 활성화, Windows 장치 관리자 NIC '매직 패킷' 허용, 빠른 시작 끄기를 권장합니다."
-    };
+        var card = new Card { Bounds = bounds, Title = "휴대폰 연동" };
 
-    private static GroupBox CreateCard(string title) => new()
+        _qrView.SetBounds(70, 40, 228, 228);
+        _qrView.AccessibleName = "휴대폰 연동용 QR 코드";
+
+        var hint = MutedLabel("휴대폰 앱에서 'QR 연동'을 눌러 이 코드를 비추세요.", 16, 274, 336, 20);
+        hint.TextAlign = ContentAlignment.MiddleCenter;
+
+        _qrToggleButton.SetBounds(16, 304, 92, 32);
+        _qrToggleButton.Click += (_, _) =>
+        {
+            _qrView.Concealed = !_qrView.Concealed;
+            _qrToggleButton.Text = _qrView.Concealed ? "QR 보기" : "QR 숨기기";
+        };
+
+        var enlarge = new RoundButton { Text = "QR 크게 보기" };
+        enlarge.SetBounds(114, 304, 104, 32);
+        enlarge.Click += (_, _) => ShowLargeQr();
+
+        var copy = new RoundButton { Text = "페어링 코드 복사", BackColor = Ui.Emerald, ForeColor = Ui.Canvas };
+        copy.SetBounds(224, 304, 128, 32);
+        copy.Click += (_, _) =>
+        {
+            Clipboard.SetText(BuildPairingUri(_getSettings()));
+            ShowToast("페어링 코드를 복사했습니다. 본인 휴대폰에만 붙여넣으세요.");
+        };
+
+        card.Controls.AddRange([_qrView, hint, _qrToggleButton, enlarge, copy]);
+        return card;
+    }
+
+    private Card BuildSettingsCard(Rectangle bounds)
     {
-        Text = title,
-        Dock = DockStyle.Fill,
-        ForeColor = Color.FromArgb(203, 213, 225),
-        BackColor = Color.FromArgb(24, 30, 42),
-        Padding = new Padding(8)
-    };
+        var card = new Card { Bounds = bounds, Title = "네트워크 · 보안" };
 
-    private static Button CreateButton(string text, int x, int y, int width, Color backColor) => new()
+        var refresh = new RoundButton { Text = "새로고침", Font = Ui.Font(8.5f, FontStyle.Bold) };
+        refresh.SetBounds(282, 8, 70, 24);
+        refresh.Click += (_, _) => RefreshNetworkInfo();
+
+        _networkLabel.SetBounds(16, 38, 336, 38);
+        _networkLabel.UseMnemonic = false;
+
+        var tokenCaption = MutedLabel("인증 토큰", 16, 86, 66, 20);
+        StyleTextBox(_tokenBox, 84, 83, 118);
+        _tokenBox.ReadOnly = true;
+        _tokenBox.UseSystemPasswordChar = true;
+        _tokenBox.AccessibleName = "인증 토큰";
+
+        _tokenToggleButton.SetBounds(206, 82, 44, 26);
+        _tokenToggleButton.Click += (_, _) =>
+        {
+            _tokenBox.UseSystemPasswordChar = !_tokenBox.UseSystemPasswordChar;
+            _tokenToggleButton.Text = _tokenBox.UseSystemPasswordChar ? "보기" : "숨김";
+        };
+
+        var copyToken = new RoundButton { Text = "복사" };
+        copyToken.SetBounds(254, 82, 44, 26);
+        copyToken.Click += (_, _) =>
+        {
+            Clipboard.SetText(_getSettings().AuthToken);
+            ShowToast("인증 토큰을 복사했습니다.");
+        };
+
+        var regenerate = new RoundButton { Text = "재발급", BackColor = Color.FromArgb(0x92, 0x40, 0x0E) };
+        regenerate.SetBounds(302, 82, 50, 26);
+        regenerate.Click += (_, _) => RegenerateToken();
+
+        var relayCaption = MutedLabel("Relay 주소", 16, 120, 66, 20);
+        StyleTextBox(_relayUrlBox, 84, 117, 214);
+        _relayUrlBox.PlaceholderText = "선택: wss://relay.example.com";
+        _relayUrlBox.AccessibleName = "외부 접속용 Relay 주소";
+
+        var saveRelay = new RoundButton { Text = "저장", BackColor = Ui.Emerald, ForeColor = Ui.Canvas };
+        saveRelay.SetBounds(302, 116, 50, 26);
+        saveRelay.Click += (_, _) => SaveRelayUrl();
+
+        _relayPill.SetBounds(84, 148, 100, 22);
+
+        _startupToggle.SetBounds(16, 178, 336, 26);
+        _startupToggle.CheckedChanged += (_, _) => ApplyStartupToggle();
+
+        var tip = MutedLabel(
+            "꺼진 PC를 켜려면 BIOS의 Wake on LAN과 네트워크 어댑터의 '매직 패킷으로 깨우기'를 켜 두세요.",
+            16, 208, 336, 34);
+        tip.Font = Ui.Font(8.5f);
+
+        card.Controls.AddRange([
+            refresh, _networkLabel, tokenCaption, _tokenBox, _tokenToggleButton, copyToken, regenerate,
+            relayCaption, _relayUrlBox, saveRelay, _relayPill, _startupToggle, tip
+        ]);
+        return card;
+    }
+
+    private static Label MutedLabel(string text, int x, int y, int width, int height) => new()
     {
         Text = text,
-        Location = new Point(x, y),
-        Size = new Size(width, 30),
-        FlatStyle = FlatStyle.Flat,
-        BackColor = backColor,
-        ForeColor = Color.White,
-        Cursor = Cursors.Hand
+        Bounds = new Rectangle(x, y, width, height),
+        ForeColor = Ui.Muted,
+        UseMnemonic = false
     };
+
+    private static void StyleTextBox(TextBox box, int x, int y, int width)
+    {
+        box.SetBounds(x, y, width, 24);
+        box.BackColor = Ui.Elevated;
+        box.ForeColor = Ui.Text;
+        box.BorderStyle = BorderStyle.FixedSingle;
+    }
+
+    // ---- Settings & pairing ----
 
     private void LoadCurrentSettings()
     {
         var settings = _getSettings();
+        _loadingSettings = true;
         _tokenBox.Text = settings.AuthToken;
         _relayUrlBox.Text = settings.RelayUrl ?? string.Empty;
         _hardwareToggle.Checked = settings.HardwareMonitoringEnabled;
         _startupToggle.Checked = WindowsStartupManager.IsEnabled();
-        _relayStateLabel.Text = $"Relay 상태: {_relayClient.ConnectionStateText}";
+        _loadingSettings = false;
+
+        RenderRelayState(_relayClient.ConnectionStateText);
         RefreshNetworkInfo();
         RenderSnapshot(_broadcaster.CaptureCurrentSnapshot(sampleHardwareIfDue: false));
     }
@@ -226,40 +323,61 @@ public sealed class StatusForm : Form
         var settings = _getSettings();
         var net = NetworkInterfaceInspector.DetectPrimaryNetwork();
         _networkLabel.Text =
-            $"PC 이름: {settings.EffectiveHostName}  |  MAC: {net.MacAddress}\n" +
-            $"LAN IP: {net.LanIp}:{settings.Port}  |  Broadcast: {net.BroadcastIp}  ({net.InterfaceName})";
+            $"{settings.EffectiveHostName}  ·  MAC {net.MacAddress}\n" +
+            $"LAN {net.LanIp}:{settings.Port}  ·  브로드캐스트 {net.BroadcastIp}";
+        RefreshQr();
     }
 
-    private void CopyPairingPayload()
+    private void RefreshQr()
     {
-        var settings = _getSettings();
-        var net = NetworkInterfaceInspector.DetectPrimaryNetwork();
-        var pairing = new PairingInfo(
-            DeviceId: settings.DeviceId,
-            HostName: settings.EffectiveHostName,
-            MacAddress: net.MacAddress,
-            LanIp: net.LanIp,
-            BroadcastIp: net.BroadcastIp,
-            AgentPort: settings.Port,
-            AuthToken: settings.AuthToken,
-            RelayUrl: settings.RelayUrl);
+        try
+        {
+            _qrView.Modules = QrCodeEncoder.Encode(BuildPairingUri(_getSettings()));
+        }
+        catch (ArgumentException)
+        {
+            _qrView.Modules = null; // e.g. an extremely long Relay address; copying the code still works
+        }
+    }
 
-        var json = JsonSerializer.Serialize(pairing, ProtocolJson.Options);
-        Clipboard.SetText(json);
-        MessageBox.Show(
-            this,
-            "Android 앱의 '페어링 코드 붙여넣기'에서 사용할 수 있는 JSON을 복사했습니다.\n(보안 토큰이 포함되므로 신뢰할 수 있는 본인 기기에만 사용하세요.)",
-            "WakeUpPC 페어링",
-            MessageBoxButtons.OK,
-            MessageBoxIcon.Information);
+    private void ShowLargeQr()
+    {
+        using var popup = new Form
+        {
+            Text = "WakeUpPC 휴대폰 연동 QR",
+            AutoScaleDimensions = new SizeF(96f, 96f),
+            AutoScaleMode = AutoScaleMode.Dpi,
+            ClientSize = new Size(560, 610),
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            MaximizeBox = false,
+            MinimizeBox = false,
+            ShowInTaskbar = false,
+            StartPosition = FormStartPosition.CenterParent,
+            BackColor = Ui.Canvas,
+            Font = Font,
+            KeyPreview = true
+        };
+
+        var qr = new QrView { Bounds = new Rectangle(24, 24, 512, 512), Modules = _qrView.Modules };
+        var caption = MutedLabel("휴대폰 앱에서 'QR 연동'을 눌러 이 코드를 비추세요. Esc 키로 닫습니다.", 24, 552, 512, 40);
+        caption.TextAlign = ContentAlignment.MiddleCenter;
+        popup.Controls.AddRange([qr, caption]);
+        popup.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode == Keys.Escape)
+            {
+                popup.Close();
+            }
+        };
+        popup.ShowDialog(this);
     }
 
     private void RegenerateToken()
     {
         var confirm = MessageBox.Show(
             this,
-            "토큰을 재발급하면 기존 휴대폰 앱의 토큰도 새로 입력해야 합니다. 계속할까요?",
-            "토큰 재발급",
+            "토큰을 재발급하면 이미 연동한 휴대폰에서 QR 코드를 다시 스캔해야 합니다. 계속할까요?",
+            "인증 토큰 재발급",
             MessageBoxButtons.YesNo,
             MessageBoxIcon.Warning);
 
@@ -273,6 +391,8 @@ public sealed class StatusForm : Form
         _saveSettings(settings);
         _tokenBox.Text = settings.AuthToken;
         _relayClient.Reconfigure();
+        RefreshQr();
+        ShowToast("새 토큰을 발급했습니다. 휴대폰에서 QR 코드를 다시 스캔하세요.");
     }
 
     private void SaveRelayUrl()
@@ -281,13 +401,14 @@ public sealed class StatusForm : Form
         settings.RelayUrl = string.IsNullOrWhiteSpace(_relayUrlBox.Text) ? null : _relayUrlBox.Text.Trim();
         _saveSettings(settings);
         _relayClient.Reconfigure();
-        MessageBox.Show(this, "Relay 설정을 저장했습니다.", "WakeUpPC", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        RefreshQr();
+        ShowToast("Relay 주소를 저장했습니다.");
     }
 
     private void ApplyHardwareToggle()
     {
         var settings = _getSettings();
-        if (settings.HardwareMonitoringEnabled == _hardwareToggle.Checked)
+        if (_loadingSettings || settings.HardwareMonitoringEnabled == _hardwareToggle.Checked)
         {
             return;
         }
@@ -295,15 +416,33 @@ public sealed class StatusForm : Form
         settings.HardwareMonitoringEnabled = _hardwareToggle.Checked;
         _saveSettings(settings);
         _tracker.SetHardwareMonitoringEnabled(settings.HardwareMonitoringEnabled);
+        RenderSnapshot(_broadcaster.CaptureCurrentSnapshot(sampleHardwareIfDue: false));
     }
 
     private void ApplyStartupToggle()
     {
+        if (_loadingSettings)
+        {
+            return;
+        }
+
         var settings = _getSettings();
         settings.StartWithWindows = _startupToggle.Checked;
         _saveSettings(settings);
         WindowsStartupManager.SetEnabled(_startupToggle.Checked);
     }
+
+    private void ShowToast(string message)
+    {
+        _toast.Text = message;
+        _toast.Left = (ClientSize.Width - _toast.Width) / 2;
+        _toast.Visible = true;
+        _toast.BringToFront();
+        _toastTimer.Stop();
+        _toastTimer.Start();
+    }
+
+    // ---- Live rendering ----
 
     private void OnSnapshotPublished(ActivitySnapshot snapshot)
     {
@@ -330,47 +469,78 @@ public sealed class StatusForm : Form
 
         try
         {
-            BeginInvoke(() => _relayStateLabel.Text = $"Relay 상태: {state}");
+            BeginInvoke(() => RenderRelayState(state));
         }
         catch
         {
         }
     }
 
+    private void RenderRelayState(string state)
+    {
+        var configured = !string.IsNullOrWhiteSpace(_getSettings().RelayUrl);
+        _relayPill.Accent = configured ? Ui.Sky : Ui.Muted;
+        _relayPill.Text = configured ? $"외부 접속: {state}" : "외부 접속: 사용 안 함";
+    }
+
     private void RenderSnapshot(ActivitySnapshot s)
     {
-        var statusKo = s.SummaryStatus switch
+        var (status, accent) = s.SummaryStatus switch
         {
-            "locked" => "화면 잠금됨",
-            "mouse+keyboard" => "마우스 + 키보드 동시 조작 중",
-            "typing" => "키보드 입력 중",
-            "mouse" => "마우스 조작 중",
-            "idle" => $"유휴 상태 ({s.IdleSeconds}초)",
-            _ => "활성 대기 중"
+            "locked" => ("화면 잠김", Ui.Amber),
+            "mouse+keyboard" => ("마우스 · 키보드 사용 중", Ui.Emerald),
+            "typing" => ("키보드 입력 중", Ui.Violet),
+            "mouse" => ("마우스 사용 중", Ui.Sky),
+            "idle" => ("자리 비움", Ui.Muted),
+            _ => ("사용 대기 중", Ui.Emerald)
         };
 
-        _summaryLabel.Text = $"상태: {statusKo}";
-        _summaryLabel.ForeColor = s.SummaryStatus switch
+        _statusLabel.Text = status;
+        _statusLabel.ForeColor = accent;
+        _statusDot.Accent = accent;
+        _statusDetailLabel.Text = $"마지막 입력 후 {FormatDuration(s.IdleSeconds)}  ·  실행 시간 {FormatDuration(s.UptimeSeconds)}";
+
+        var clients = _broadcaster.ConnectedLanClients;
+        _clientsPill.Accent = clients > 0 ? Ui.Emerald : Ui.Muted;
+        _clientsPill.Text = clients > 0 ? $"연결된 휴대폰 {clients}대" : "연결된 휴대폰 없음";
+
+        _moveTile.SetSignal(s.MouseMoving, s.MouseMoveRatePerSec);
+        _clickTile.SetSignal(s.MouseClicking, s.MouseClickRatePerSec);
+        _wheelTile.SetSignal(s.MouseScrolling, s.MouseWheelRatePerSec);
+        _keyboardTile.SetSignal(s.KeyboardTyping, s.KeyboardRatePerSec);
+
+        if (!s.HardwareMonitoringEnabled)
         {
-            "locked" => Color.FromArgb(251, 191, 36),
-            "idle" => Color.FromArgb(148, 163, 184),
-            _ => Color.FromArgb(52, 211, 153)
-        };
-
-        _inputDetailLabel.Text =
-            $"마우스 이동:{(s.MouseMoving ? "ON" : "-")}({s.MouseMoveRatePerSec}/s)  " +
-            $"클릭:{(s.MouseClicking ? "ON" : "-")}({s.MouseClickRatePerSec}/s)  " +
-            $"휠:{(s.MouseScrolling ? "ON" : "-")}  " +
-            $"키보드:{(s.KeyboardTyping ? "ON" : "-")}({s.KeyboardRatePerSec}/s)";
-
-        _hardwareLabel.Text = s.HardwareMonitoringEnabled
-            ? (s.Hardware is { } hw
-                ? $"하드웨어(초경량): CPU {hw.CpuUsagePercent:0.0}%  |  RAM {hw.MemoryUsedMb / 1024.0:0.1} / {hw.MemoryTotalMb / 1024.0:0.1} GB ({hw.MemoryUsagePercent:0.0}%)"
-                : "하드웨어(초경량): 기준값 측정 중...")
-            : "하드웨어(초경량): 측정 꺼짐 (0% 리소스)";
-
-        _clientsLabel.Text = $"연결된 LAN 모바일: {_broadcaster.ConnectedLanClients}대  |  유휴: {s.IdleSeconds}초";
+            SetHardware("측정 꺼짐", 0, "측정 꺼짐", 0);
+        }
+        else if (s.Hardware is { } hw)
+        {
+            SetHardware(
+                $"{hw.CpuUsagePercent:0.0}%", hw.CpuUsagePercent / 100.0,
+                $"{hw.MemoryUsedMb / 1024.0:0.0} / {hw.MemoryTotalMb / 1024.0:0.0} GB ({hw.MemoryUsagePercent:0}%)", hw.MemoryUsagePercent / 100.0);
+        }
+        else
+        {
+            SetHardware("측정 중...", 0, "측정 중...", 0);
+        }
     }
+
+    private void SetHardware(string cpuText, double cpu, string ramText, double ram)
+    {
+        _cpuValueLabel.Text = cpuText;
+        _cpuBar.Value = cpu;
+        _ramValueLabel.Text = ramText;
+        _ramBar.Value = ram;
+    }
+
+    private static string FormatDuration(long totalSeconds)
+    {
+        var sec = Math.Max(0, totalSeconds);
+        long h = sec / 3600, m = sec % 3600 / 60;
+        return h > 0 ? $"{h}시간 {m}분" : m > 0 ? $"{m}분 {sec % 60}초" : $"{sec}초";
+    }
+
+    // ---- Observer lifetime: no UI work at all while the window is hidden ----
 
     private void SyncObserverRegistration()
     {
@@ -384,6 +554,8 @@ public sealed class StatusForm : Form
         {
             _isRegisteredObserver = false;
             _broadcaster.UnregisterLocalUiObserver();
+            _toastTimer.Stop();
+            _toast.Visible = false;
         }
     }
 
@@ -402,6 +574,7 @@ public sealed class StatusForm : Form
             _broadcaster.UnregisterLocalUiObserver();
         }
 
+        _toastTimer.Dispose();
         _broadcaster.SnapshotPublished -= OnSnapshotPublished;
         _relayClient.ConnectionStateChanged -= OnRelayStateChanged;
     }

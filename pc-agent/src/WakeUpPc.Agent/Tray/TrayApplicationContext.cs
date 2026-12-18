@@ -1,5 +1,4 @@
 using System.Drawing;
-using System.Text.Json;
 using System.Windows.Forms;
 using WakeUpPc.Agent.Config;
 using WakeUpPc.Agent.Monitoring;
@@ -58,7 +57,7 @@ public sealed class TrayApplicationContext : ApplicationContext
         _idleIcon = TrayIconFactory.CreateStatusIcon(Color.FromArgb(148, 163, 184));
         _lockedIcon = TrayIconFactory.CreateStatusIcon(Color.FromArgb(251, 191, 36));
 
-        _hardwareMenuItem = new ToolStripMenuItem("초경량 하드웨어 사용률 측정")
+        _hardwareMenuItem = new ToolStripMenuItem("CPU · 메모리 사용량 측정")
         {
             Checked = _settings.HardwareMonitoringEnabled,
             CheckOnClick = true
@@ -71,8 +70,8 @@ public sealed class TrayApplicationContext : ApplicationContext
         };
 
         var menu = new ContextMenuStrip();
-        menu.Items.Add("상태 및 페어링 창 열기", null, (_, _) => ShowStatusWindow());
-        menu.Items.Add("Android 페어링 코드 복사", null, (_, _) => CopyPairingCodeQuick());
+        menu.Items.Add("상태 · 휴대폰 연동 (QR) 열기", null, (_, _) => ShowStatusWindow());
+        menu.Items.Add("휴대폰 페어링 코드 복사", null, (_, _) => CopyPairingCodeQuick());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(_hardwareMenuItem);
         menu.Items.Add(new ToolStripSeparator());
@@ -141,19 +140,8 @@ public sealed class TrayApplicationContext : ApplicationContext
 
     private void CopyPairingCodeQuick()
     {
-        var net = NetworkInterfaceInspector.DetectPrimaryNetwork();
-        var pairing = new PairingInfo(
-            DeviceId: _settings.DeviceId,
-            HostName: _settings.EffectiveHostName,
-            MacAddress: net.MacAddress,
-            LanIp: net.LanIp,
-            BroadcastIp: net.BroadcastIp,
-            AgentPort: _settings.Port,
-            AuthToken: _settings.AuthToken,
-            RelayUrl: _settings.RelayUrl);
-
-        Clipboard.SetText(JsonSerializer.Serialize(pairing, ProtocolJson.Options));
-        _notifyIcon.ShowBalloonTip(2500, "WakeUpPC", "Android 페어링 코드를 클립보드에 복사했습니다.", ToolTipIcon.Info);
+        Clipboard.SetText(StatusForm.BuildPairingUri(_settings));
+        _notifyIcon.ShowBalloonTip(2500, "WakeUpPC", "페어링 코드를 복사했습니다. 휴대폰 앱의 '클립보드 붙여넣기'로 연동하세요.", ToolTipIcon.Info);
     }
 
     private void UpdateTrayIcon(ActivitySnapshot snapshot)
