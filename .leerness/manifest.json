@@ -1,0 +1,242 @@
+{
+  "project": "wakeuppc",
+  "leernessVersion": "2.1.1",
+  "language": "ko",
+  "mode": "standard",
+  "installedAt": "2026-12-18T03:04:40.287Z",
+  "minimal": false,
+  "generatedGuidance": {
+    "AGENTS.md": {
+      "length": 9553,
+      "sha256": "c118526b1764b7217b5b4467f6167958c19f4f6652e53f6a290a6d96a372ed62"
+    },
+    "CLAUDE.md": {
+      "length": 704,
+      "sha256": "d2c953536d838a168ed06af880f41f5cdaad25e9882f32fe6d69e8cc2f67882f"
+    },
+    ".cursor/rules/leerness.mdc": {
+      "length": 571,
+      "sha256": "e1dafbd6844d701ff3cadf3f52ab4073a2a075524ce917d25c3f8f08967f9c89"
+    },
+    ".github/copilot-instructions.md": {
+      "length": 413,
+      "sha256": "81b068c5a1e385e5689cb5545b1f0132433d1adadb3fe6af739b35397d9bd671"
+    },
+    ".leerness/project-brief.md": {
+      "length": 322,
+      "sha256": "98696c03634676851f710eedeb14ac2fc25ac08ffca4dd08f877da0237a82fda"
+    },
+    ".leerness/plan.md": {
+      "length": 525,
+      "sha256": "623078bb02b29e147c167f7e2a5659623c25b5b347ed150bf3c291c2349d0157"
+    },
+    ".leerness/progress-tracker.md": {
+      "length": 429,
+      "sha256": "8ad28b9407ba9fe6162bbf02b4f64a54226b56e83d03d82c7d99d256e523182e"
+    },
+    ".leerness/guideline.md": {
+      "length": 563,
+      "sha256": "d083d909476d063ea6bdd1d2b0462f4ca955029dca90d7e9da2c685f8bda74db"
+    },
+    ".leerness/plan-progress-boundary.md": {
+      "length": 455,
+      "sha256": "03f450da38dd3b3dbb1c91fe399445b05465b0cc61eaa381524aa67a7e83d53c"
+    },
+    ".leerness/current-state.md": {
+      "length": 261,
+      "sha256": "b6ac6ad859f97544215ebd0051f4f724a581c79a495139746ec5e68b95e743ec"
+    },
+    ".leerness/context-routing.md": {
+      "length": 4397,
+      "sha256": "3cfad43317b6b843e07c684f32549a7adcb2b9f2c14042d96e91238cc16e7520"
+    },
+    ".leerness/writeback-policy.md": {
+      "length": 547,
+      "sha256": "6de9c3dcb06263b4e035d33a1b290fcb0e7a6ecdd40eae6ef34830598e0c2a53"
+    },
+    ".leerness/task-type-map.md": {
+      "length": 777,
+      "sha256": "26493d524526002ee543ebdecf5f0cc8e3da0e884889be4e933f9356cb45308a"
+    },
+    ".leerness/protected-files.md": {
+      "length": 556,
+      "sha256": "7a7a3e4cc805a956e7cb4f31595e629f96ca627934ac2399aad538afac5b4a49"
+    },
+    ".leerness/architecture.md": {
+      "length": 267,
+      "sha256": "87d6a54a10a2c00887b2c6b6c2a0c42345f1488bb55296b59e364c84abc37974"
+    },
+    ".leerness/context-map.md": {
+      "length": 290,
+      "sha256": "a4256f7a18a308d1297244133113c775b1a4008f37a8f373e8c7c36f73b51004"
+    },
+    ".leerness/decisions.md": {
+      "length": 303,
+      "sha256": "807bffa0904fceb6cecc188f9fb15d521bced9903afc5f1fa49fd0160c3a0f04"
+    },
+    ".leerness/task-log.md": {
+      "length": 223,
+      "sha256": "f3dbb4b2f6096eb88cde7c010cd6b03323f2cab07e5db6a193e949c0db8e1917"
+    },
+    ".leerness/guardrails.md": {
+      "length": 479,
+      "sha256": "d3f85c7e690b4038aa06fd30dee7d517d1841b8b4647c43478e3127633c501c7"
+    },
+    ".leerness/design-system.md": {
+      "length": 840,
+      "sha256": "fb877321fb667fb880eca3743fb78abd3da4c9f8c30130051056c38fe9106f3e"
+    },
+    ".leerness/consistency-policy.md": {
+      "length": 554,
+      "sha256": "555a442b63122c806debe157d36fa56767b9f2b0bd1609baa57c2f08d610a891"
+    },
+    ".leerness/reuse-map.md": {
+      "length": 282,
+      "sha256": "19a9e65aecf3f11a2ac7f36c6b470f655f033e0e03bb56705b66806488d06a02"
+    },
+    ".leerness/feature-contracts.md": {
+      "length": 299,
+      "sha256": "3e515afd3dab5ae90d79b0abb8ce618436a90c37ed4989ad5d00eeed4b6992a7"
+    },
+    ".leerness/feature-graph.md": {
+      "length": 968,
+      "sha256": "4486729196b6e6e495b12bf3439f8ef663a29bb97768a9313cd5927a13128566"
+    },
+    ".leerness/testing-strategy.md": {
+      "length": 1924,
+      "sha256": "708bfc958d9b369560e823ccd06a7e3c68ae76343a0f663f8884aa6623ba386f"
+    },
+    ".leerness/review-checklist.md": {
+      "length": 4888,
+      "sha256": "11dbd5c5e66345dca16aa4554ab00c58c37934342bf1e3d3ff20ebd46cd166b2"
+    },
+    ".leerness/release-checklist.md": {
+      "length": 407,
+      "sha256": "2a0ed6fd8f796eee79bf77478460ed781dd98294bc464da8fb6b277d8f48f264"
+    },
+    ".leerness/session-close-policy.md": {
+      "length": 495,
+      "sha256": "c890cd13d1aa1e83190793e08ce29ee6b2e4823bed717421fe1b47e65800e2be"
+    },
+    ".leerness/session-workflow.md": {
+      "length": 5167,
+      "sha256": "ae3287500e377804cbaed5dfee85a5da63f76530d233adba633c85b21365c559"
+    },
+    ".leerness/anti-lazy-work-policy.md": {
+      "length": 1040,
+      "sha256": "0d2ffdac71e2f98b36c2da90037023e82aaf5776ed8e33db114037dfef7bef22"
+    },
+    ".leerness/rules.md": {
+      "length": 472,
+      "sha256": "4c92b8082ea94a59c5368389288056197d2fdd694d6398d1cc535259c5221854"
+    },
+    ".leerness/session-handoff.md": {
+      "length": 381,
+      "sha256": "deb3a47f2281a99bc99658cbdeefc2b811813e7a5868c2c97d983aaec0a3a299"
+    },
+    ".leerness/leerness-maintenance.md": {
+      "length": 442,
+      "sha256": "c45388386df5758503baea8505823f7d79c467b08de49698bfb098bed96cf9a6"
+    },
+    ".leerness/language-policy.md": {
+      "length": 380,
+      "sha256": "c2536fb9b4df48fd4410e7dac6a5f389db618d06c792b59ca686c1147889bb44"
+    },
+    ".leerness/secret-policy.md": {
+      "length": 610,
+      "sha256": "f90ff72675368bb0a7f6890b834221c3a3438bc5ac7968cb2d31fbc49717d829"
+    },
+    ".leerness/encoding-policy.md": {
+      "length": 1211,
+      "sha256": "a60b891b2a5ed6964daac7a327c1e04c44e881c163bcb12d776702092820ff01"
+    },
+    ".leerness/test-evidence-policy.md": {
+      "length": 497,
+      "sha256": "0c9a3ff03a7ffe8ab0ba9ebc88110e4223a35afb64cf9acb5b5b992c17168357"
+    },
+    ".leerness/review-evidence.md": {
+      "length": 245,
+      "sha256": "58adff10097205e6bc8577b8f809b67d69a2d202290fe83174be1e84faa08843"
+    },
+    ".leerness/AX_PLAN_GUIDE.md": {
+      "length": 391,
+      "sha256": "dd49a4c883ff402e7470c3f369e30782cb1d1e63cc211f79faefefebe1fd70b8"
+    },
+    ".leerness/AX_MIGRATION_GUIDE.md": {
+      "length": 783,
+      "sha256": "604d309ba3e0c74f1fe253c07fb874c9eb785a7090b609852075e4c5dfd0e094"
+    },
+    ".leerness/AX_NEW_PROJECT_GUIDE.md": {
+      "length": 358,
+      "sha256": "2cf8e5bab43f27a92f1acf71b7b8f9f4de95331756dcf035e2e66a381b5b3308"
+    },
+    ".leerness/AX_SKILL_LIBRARY_GUIDE.md": {
+      "length": 326,
+      "sha256": "e76f307295a331092b6b196c66cda151c9b483c43560cd4f7ba15807c891817d"
+    },
+    ".leerness/skill-index.md": {
+      "length": 708,
+      "sha256": "2ecf33a554af2ac74a393ace7f5785d57ad7dab332b872ed2231fca39ba7110b"
+    },
+    ".leerness/templates/end-of-session-report.md": {
+      "length": 191,
+      "sha256": "3274b6787216f21a8833aebc3aba58bc40a52318c42082e6e4ef76ff8f5b904e"
+    },
+    ".leerness/templates/decision.md": {
+      "length": 62,
+      "sha256": "f11c5c3b19add42c61c95db5ec12ae0871ac818c21e6d4933f3887f1be71918c"
+    },
+    ".leerness/templates/task-row.md": {
+      "length": 163,
+      "sha256": "aec2814b7e100b6ae00ae0d33280fe0b24173b3464652ffabfa59374d78ac20f"
+    },
+    ".claude/commands/handoff.md": {
+      "length": 62,
+      "sha256": "a1181e3361e16e40ca0036129829f8d9c489acacd804e48f3fe16fde22509e08"
+    },
+    ".claude/commands/session-close.md": {
+      "length": 97,
+      "sha256": "1571004acb6607bfad75c7f5e20743663ce0bac74ff0b7aaa60566f8266892cb"
+    },
+    ".claude/commands/audit.md": {
+      "length": 130,
+      "sha256": "1ec52ea8e4d0f183ff87f1a66d9b5d386d3e0d6eae00b96d738507696bee6b7c"
+    },
+    ".claude/commands/lazy-detect.md": {
+      "length": 69,
+      "sha256": "2019e40a8d513cf586bb4ab31025dc87835da0f8f0c7b3e4f05fe7e44f9d98f8"
+    },
+    ".claude/commands/update.md": {
+      "length": 119,
+      "sha256": "53317e5dc3782103d961a60af5cd6974c83ac9fac350e8ef533c063237d8c395"
+    },
+    ".claude/skills/leerness/SKILL.md": {
+      "length": 849,
+      "sha256": "040ea0347966899efc908a8a055528634a74ca829321cc0799ebe0b9adfa76eb"
+    },
+    ".leerness/plain-language-reporting.md": {
+      "length": 856,
+      "sha256": "5ae73e18072438710f55b865e9e6990f22dc749e295d7a55b9fb20c2ce64cd74"
+    },
+    ".agents/skills/plain-language-reporting/SKILL.md": {
+      "length": 344,
+      "sha256": "2b2d5562abe82dada891d109f5e9820cf5f78af10db0aec87d7782fbbdb0ca87"
+    },
+    ".claude/skills/plain-language-reporting/SKILL.md": {
+      "length": 344,
+      "sha256": "2b2d5562abe82dada891d109f5e9820cf5f78af10db0aec87d7782fbbdb0ca87"
+    },
+    ".leerness/ui-copy-boundary.md": {
+      "length": 1684,
+      "sha256": "66ba94e436a15e1d4c46f81e731edf6b2e455033ddaca162efc1bd35d5bb72ab"
+    },
+    ".agents/skills/ui-copy-boundary/SKILL.md": {
+      "length": 456,
+      "sha256": "f501abc1c38ff2b447522d0cf358a6f5e96d43065c2ae950e0620d108356528d"
+    },
+    ".claude/skills/ui-copy-boundary/SKILL.md": {
+      "length": 456,
+      "sha256": "f501abc1c38ff2b447522d0cf358a6f5e96d43065c2ae950e0620d108356528d"
+    }
+  }
+}
